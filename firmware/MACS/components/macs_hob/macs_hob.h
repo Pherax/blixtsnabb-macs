@@ -100,6 +100,8 @@ class MacsHob : public Component, public uart::UARTDevice {
   void set_max_level(uint8_t v) { this->max_level_ = v; }
   void set_command_timeout(uint32_t ms) { this->cmd_timeout_ = ms; }
   void set_auto_switch_off(bool v) { this->auto_off_ = v; }
+  // Hob on with no zone set for this long switches it off (0 = never), like the original panel.
+  void set_idle_switch_off(uint32_t ms) { this->idle_off_ms_ = ms; }
   // Original panel's automatic switch-off: a zone left at the same level too long turns
   // the hob off. Levels 1-2: 6 h, 3-4: 5 h, 5: 4 h, 6-9 and P: 1.5 h.
   static uint32_t auto_off_ms(uint8_t level) {
@@ -256,6 +258,9 @@ class MacsHob : public Component, public uart::UARTDevice {
   uint8_t max_level_{9};
   uint32_t cmd_timeout_{0};
   bool auto_off_{true};
+  uint32_t idle_off_ms_{300000};
+  bool idle_timing_{false};
+  uint32_t idle_since_{0};
   uint32_t level_since_[NUM_ZONES]{0, 0, 0, 0, 0};
   uint32_t table_interval_{4000};
   bool require_api_{true};

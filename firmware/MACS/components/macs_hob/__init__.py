@@ -37,6 +37,8 @@ _BASE_SCHEMA = (
                 CONF_COMMAND_TIMEOUT, default="0s"
             ): cv.positive_time_period_milliseconds,
             cv.Optional("auto_switch_off", default=True): cv.boolean,
+            # Hob on with no zone set for this long is switched off; 0s = never.
+            cv.Optional("idle_switch_off", default="5min"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_REQUIRE_API, default=True): cv.boolean,
             cv.Optional(
                 CONF_TABLE_INTERVAL, default="4s"
@@ -79,6 +81,7 @@ async def to_code(config):
     cg.add(var.set_max_level(config[CONF_MAX_LEVEL]))
     cg.add(var.set_command_timeout(config[CONF_COMMAND_TIMEOUT].total_milliseconds))
     cg.add(var.set_auto_switch_off(config["auto_switch_off"]))
+    cg.add(var.set_idle_switch_off(config["idle_switch_off"].total_milliseconds))
     cg.add(var.set_require_api(config[CONF_REQUIRE_API]))
     cg.add(var.set_table_interval(config[CONF_TABLE_INTERVAL].total_milliseconds))
 

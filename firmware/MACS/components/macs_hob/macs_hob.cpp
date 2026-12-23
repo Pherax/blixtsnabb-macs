@@ -14,7 +14,7 @@ namespace esphome {
 namespace macs_hob {
 
 static const char *const TAG = "macs_hob";
-static const char *const REVISION = "macs-r5-20261029";
+static const char *const REVISION = "macs-r5.3-20261223";
 
 // Board provisioning data, byte-identical across three cold boots 2026-09-18.
 static const BoardConfig BOARDS[NUM_BOARDS] = {
@@ -890,6 +890,22 @@ void MacsHob::check_safety_() {
   }
 #endif
 
+  // Hob on but no zone set: switch off after idle_off_ms_, like the original panel.
+  if (this->mode_ == MODE_MASTER && this->hob_on_ && !any && this->idle_off_ms_ > 0) {
+    if (!this->idle_timing_) {
+      this->idle_timing_ = true;
+      this->idle_since_ = now;
+    } else if (now - this->idle_since_ >= this->idle_off_ms_) {
+      const unsigned minutes = unsigned(this->idle_off_ms_ / 60000);
+      ESP_LOGI(TAG, "Hob on with no zone set for %u min; switching off", minutes);
+      this->idle_timing_ = false;
+      this->stop_all();
+      this->last_event_ = "Switched off: no zone used for " + std::to_string(minutes) + " min";
+      return;
+    }
+  } else {
+    this->idle_timing_ = false;
+  }
   if (this->auto_off_ && this->mode_ == MODE_MASTER) {
     for (uint8_t z = 0; z < NUM_ZONES; z++) {
       const uint8_t lv = this->levels_[z];

@@ -1,5 +1,14 @@
 # Changelog
 
+## r5.3 (23 December 2026)
+
+* **Idle switch-off:** a hob that is on with no zone set now switches itself off after 5 minutes, like the original
+  panel. Before, it stayed on until someone pressed off (for example after a zone stopped because the pan was
+  taken away), which also kept the Sticky remote awake. This is a normal off, not a fault; the status shows
+  *Switched off: no zone used for 5 min*. A zone that is cooking is not affected.
+* New option `idle_switch_off` (default `5min`, `0s` = never) in the `macs_hob:` block.
+* Firmware revision now reads `macs-r5.3-20261223` (it still said r5 in r5.2).
+
 ## r5.2 (7 November 2026)
 
 * **Automatic switch-off per level, like the original panel**, replaces the fixed 30-minute command timeout that

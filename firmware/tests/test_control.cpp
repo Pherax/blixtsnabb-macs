@@ -159,5 +159,24 @@ int main(){
  assert(!h.faulted());assert(h.commanded_level(3)==5);
  for(int m=0;m<41;++m){test_millis+=60000;h.status();h.check_safety_();}assert(h.faulted());}
 assert(MacsHob::auto_off_ms(2)==6*3600000UL&&MacsHob::auto_off_ms(4)==5*3600000UL&&MacsHob::auto_off_ms(5)==4*3600000UL&&MacsHob::auto_off_ms(10)==5400000UL);
-std::cout<<"34 control scenarios passed\n";
+// Hob on with no zone set switches off after 5 min (default); a zone in use keeps it on.
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.check_safety_();
+ for(int m=0;m<4;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(h.commanded_on());test_millis+=59000;h.status();h.check_safety_();assert(h.commanded_on());
+ test_millis+=1000;h.status();h.check_safety_();
+ assert(!h.commanded_on()&&!h.faulted());
+ assert(h.status_text()=="Master, hob off | Switched off: no zone used for 5 min");
+ h.set_hob_on(true);assert(h.commanded_on());}
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,4);
+ for(int m=0;m<30;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(h.commanded_on()&&h.commanded_level(3)==4);
+ h.set_zone_level(3,0);h.check_safety_();for(int m=0;m<4;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(h.commanded_on());h.set_zone_level(2,3);h.check_safety_();h.set_zone_level(2,0);h.check_safety_();
+ for(int m=0;m<4;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(h.commanded_on());test_millis+=60000;h.status();h.check_safety_();assert(!h.commanded_on());}
+// idle_switch_off 0s: the hob stays on with no zone set.
+{Hob h;h.set_idle_switch_off(0);h.simulate_ready();h.set_hob_on(true);
+ for(int m=0;m<60;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(h.commanded_on()&&!h.faulted());}
+std::cout<<"37 control scenarios passed\n";
 }
