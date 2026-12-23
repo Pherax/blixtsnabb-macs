@@ -25,7 +25,7 @@ esphome:
   friendly_name: ${device_name}
   project:
     name: custom.macs_hob
-    version: "r5.2-20261107"
+    version: "r5.3-20261223"
 
 esp32:
   board: ${board}
@@ -88,6 +88,7 @@ macs_hob:
   # Automatic switch-off like the original panel: a zone left at one level turns the hob
   # off after 6 h (levels 1-2), 5 h (3-4), 4 h (5) or 1.5 h (6-9, P). Changing the level restarts it.
   auto_switch_off: true
+  idle_switch_off: 5min  # hob on with no zone set for this long switches off; 0s = never
   command_timeout: 0s    # optional extra limit since the last command; 0s = off
   require_api_connection: false # permits standalone web control; auto switch-off remains
   table_interval: 4s
@@ -231,7 +232,7 @@ text_sensor:
   - platform: template
     name: "Firmware revision"
     update_interval: 60s
-    lambda: 'return {"macs-r5-20261029"};'
+    lambda: 'return {"macs-r5.3-20261223"};'
   - platform: template
     name: "Status"
     icon: mdi:information-outline
