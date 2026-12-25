@@ -1,13 +1,9 @@
 """Electrolux MACS hob interface for ESPHome."""
 
-import logging
-
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import uart
 from esphome.const import CONF_ID, CONF_MODE
-
-_LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ["uart"]
 CODEOWNERS = []
@@ -61,12 +57,7 @@ def _validate(config):
             "have not been validated for longer table intervals"
         )
     if config["communication_timeout"].total_milliseconds < 10000:
-        raise cv.Invalid("communication_timeout must be at least 10s for observed 8s status periods")
-    if config["communication_timeout"].total_milliseconds < 18000:
-        _LOGGER.warning(
-            "communication_timeout is below 18s: a single missed 8s status report "
-            "switches the hob off with a fault. 20s is recommended."
-        )
+        raise cv.Invalid("communication_timeout must be at least 10s")
     # cv.enum yields the mode name, not its number: compare names.
     if str(config[CONF_MODE]) in ("master", "auto") and not config[CONF_ALLOW_MASTER]:
         raise cv.Invalid(

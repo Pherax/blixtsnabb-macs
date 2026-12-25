@@ -2,9 +2,9 @@
 
 ## r5.4 (25 December 2026)
 
-* **Fewer false "Generator status lost" faults.** The boards report about every 8 s and the limit was 12 s, so one
-  missed report while cooking stopped the whole hob. `communication_timeout` now defaults to `20s`: one missed report
-  is tolerated, two still fault. **Change `communication_timeout: 12s` to `20s` in your own YAML**, it overrides the
+* **More tolerant "Generator status lost" limit.** `communication_timeout` now defaults to `20s` (was `12s`). The boards
+  report about every 4 s, so that is about five missed reports in a row instead of three. In the fault of 25 December
+  that could be timed, the gap was 16 to 17 s. Why reports go missing under load is not known yet. **Change `communication_timeout: 12s` to `20s` in your own YAML**, it overrides the
   default. Consequence: if a board really goes quiet, the hob now notices up to 8 s later than before.
 * The fault says which board went quiet, for example *Generator status lost (right board silent 21 s)*.
 * **Fix (since r5.3): hob switching itself off right after being switched on.** The 5-minute idle timer kept running

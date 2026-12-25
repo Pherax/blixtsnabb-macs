@@ -62,7 +62,7 @@ static const uint32_t ECHO_MS = 600;
 // Silence after which an unfinished frame is given up. A frame arrives without gaps, so
 // this only has to outlast UART chunking, and must stay well under the 180 ms ACK window.
 static const uint32_t RX_GAP_MS = 100;
-// Generators repeat their status about every 8 s; a longer gap means a report went missing.
+// Generators report after each table (default every 4 s); a gap this long means several went missing.
 static const uint32_t STATUS_LATE_MS = 10000;
 
 static const uint8_t ZONE_ENTRY[NUM_ZONES] = {0, 2, 5, 6, 7};

@@ -55,9 +55,9 @@ status restores it without a manual reset. Loss of status while on is a fault.
 | API supervision enabled and lost for ~15 s | Fault |
 | Shutdown or OTA | Best-effort zero tables and off broadcast (not verified by ACK) |
 
-`communication_timeout` is 20 s (minimum 10 s). The boards repeat their status about
-every 8 s, so 20 s survives one missed report but not two; until r5.3 it was 12 s and a
-single missed report stopped the hob. The fault text names the board that went quiet.
+`communication_timeout` is 20 s (minimum 10 s). The boards report status after
+each table, so about every 4 s with the default `table_interval` (measured on r5.4, hob
+off): 20 s is about five missed reports in a row. Until r5.3 it was 12 s, about three. The fault text names the board that went quiet.
 Table ACKs, every 4 s, are supervised separately and still fault in under a second. The public freshness limit for
 displayed values is 60 s. These are different clocks, so a UI must show
 readiness and faults alongside values.

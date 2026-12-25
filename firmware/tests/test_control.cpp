@@ -179,7 +179,7 @@ assert(MacsHob::auto_off_ms(2)==6*3600000UL&&MacsHob::auto_off_ms(4)==5*3600000U
  for(int m=0;m<60;++m){test_millis+=60000;h.status();h.check_safety_();}
  assert(h.commanded_on()&&!h.faulted());}
 // --- r5.4: dinner of 25 December 2026 ---
-// One missed 8 s status report while cooking is tolerated with the default limit; two are a fault
+// A 16 s status gap while cooking is tolerated with the default 20 s limit; a longer one is a fault
 // that names the silent board. No level changes on its own in between.
 {Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(2,7);h.set_zone_level(3,3);
  for(int i=0;i<16;++i){test_millis+=1000;h.check_safety_();}
