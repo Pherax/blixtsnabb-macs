@@ -1,9 +1,13 @@
 """Electrolux MACS hob interface for ESPHome."""
 
+import logging
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import uart
 from esphome.const import CONF_ID, CONF_MODE
+
+_LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ["uart"]
 CODEOWNERS = []
@@ -28,7 +32,7 @@ _BASE_SCHEMA = (
             cv.Optional(CONF_MODE, default="listen"): cv.enum(MODES, lower=True),
             # Master mode cannot be selected at runtime unless this is true.
             cv.Optional("pan_absence_timeout", default="60s"): cv.positive_time_period_milliseconds,
-            cv.Optional("communication_timeout", default="12s"): cv.positive_time_period_milliseconds,
+            cv.Optional("communication_timeout", default="20s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_ALLOW_MASTER, default=False): cv.boolean,
             cv.Optional(CONF_MAX_LEVEL, default=9): cv.int_range(min=0, max=10),
             # Extra limit since the last command of any kind; 0s = off. The per-level
@@ -58,6 +62,11 @@ def _validate(config):
         )
     if config["communication_timeout"].total_milliseconds < 10000:
         raise cv.Invalid("communication_timeout must be at least 10s for observed 8s status periods")
+    if config["communication_timeout"].total_milliseconds < 18000:
+        _LOGGER.warning(
+            "communication_timeout is below 18s: a single missed 8s status report "
+            "switches the hob off with a fault. 20s is recommended."
+        )
     # cv.enum yields the mode name, not its number: compare names.
     if str(config[CONF_MODE]) in ("master", "auto") and not config[CONF_ALLOW_MASTER]:
         raise cv.Invalid(

@@ -59,6 +59,11 @@ static const uint32_t STALE_MS = 60000;
 static const uint32_t BOOT_QUIET_MS = 5000;
 // A frame we sent, seen back on the shared wire within this window, is an echo.
 static const uint32_t ECHO_MS = 600;
+// Silence after which an unfinished frame is given up. A frame arrives without gaps, so
+// this only has to outlast UART chunking, and must stay well under the 180 ms ACK window.
+static const uint32_t RX_GAP_MS = 100;
+// Generators repeat their status about every 8 s; a longer gap means a report went missing.
+static const uint32_t STATUS_LATE_MS = 10000;
 
 static const uint8_t ZONE_ENTRY[NUM_ZONES] = {0, 2, 5, 6, 7};
 
@@ -147,6 +152,7 @@ class MacsHob : public Component, public uart::UARTDevice {
   bool board_provisioned(uint8_t i) const;
   bool all_boards_provisioned() const;
   std::string status_text() const;
+  std::string bus_health() const;  // counters since boot, to find out why reports go missing
 
  protected:
   void handle_frame_(const uint8_t *f, size_t total);
@@ -188,6 +194,7 @@ class MacsHob : public Component, public uart::UARTDevice {
   void complete_transaction_();
   void cancel_transaction_();
   bool status_fresh_() const;
+  std::string status_loss_() const;
   bool observe_counter_(uint8_t src, uint16_t counter);
   void check_pan_timers_();
   std::string fault_;
@@ -205,12 +212,16 @@ class MacsHob : public Component, public uart::UARTDevice {
 
   bool table_acked_[2]{};
   bool status_valid_[2]{};
+  uint32_t last_status_[2]{};    // left (0x24), right (0x64)
+  uint32_t status_late_[2]{};
+  uint32_t longest_gap_[2]{};
+  uint32_t bad_frames_{0}, ack_retries_{0}, ack_lost_{0};
   bool waiting_ack_{false};
   std::vector<uint8_t> inflight_;
   uint32_t ack_started_{0};
   uint8_t attempts_{0};
   uint32_t ack_guard_until_{0};
-  uint32_t pan_timeout_{60000}, comm_timeout_{12000};
+  uint32_t pan_timeout_{60000}, comm_timeout_{20000};
   bool pan_timing_[NUM_ZONES]{};
   uint32_t pan_since_[NUM_ZONES]{};
   bool unknown_timing_[NUM_ZONES]{};

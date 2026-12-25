@@ -8,7 +8,7 @@ w.fetch=async(url,options)=>{requests.push({url,options});return {ok:true}};w.co
 w.eval(fs.readFileSync(require('path').join(__dirname,'../MACS/dashboard.js'),'utf8'));
 await new Promise(r=>w.document.addEventListener('DOMContentLoaded',r,{once:true}));w.stream.onopen();
 const emit=(...args)=>w.stream.emit(...args),$=s=>w.document.querySelector(s);
-emit('text_sensor/Firmware revision','macs-r5.3-20261223');assert.equal($('#revision').textContent,'Firmware revision: macs-r5.3-20261223');
+emit('text_sensor/Firmware revision','macs-r5.4-20261225');assert.equal($('#revision').textContent,'Firmware revision: macs-r5.4-20261225');
 emit('select/Mode','Master');emit('binary_sensor/Master ready','OFF',false);assert($('[data-level="6"]').disabled);emit('binary_sensor/Master ready','ON',true);emit('text_sensor/Status','Master, hob on');emit('text_sensor/Hob state','Commanded on');emit('number/Middle','4',4);emit('text_sensor/Middle pan','Present');emit('text_sensor/Middle hot','Hot');
 emit('sensor/Middle pan timeout','45',45);assert.equal($('#remaining').textContent,'45 s');assert(!$('#panTimer').hidden);
 assert.equal($('#level').textContent,'4');assert.equal($('#heat').textContent,'Hot');assert.equal($('#source').textContent,'Commanded level');

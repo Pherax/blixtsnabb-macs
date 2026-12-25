@@ -22,8 +22,8 @@ int main(){
 {Hob h;h.init();h.tick(6000);h.set_hob_on(true);h.set_zone_level(3,5);assert(!h.commanded_on());assert(h.commanded_level(3)==0);}
 // Entire configuration through real loop/parser, with simulated board ACKs.
 {Hob h;h.init();for(int i=0;i<600;++i){h.ack();if(i%100==0)h.status();h.tick();}assert(h.ready());for(auto v:h.board_provisioned_)assert(v);h.set_hob_on(true);h.set_zone_level(3,4);assert(h.commanded_level(3)==4);}
-// Wrong ACK doesn't complete; missing ACK bounded then latched fault.
-{Hob h;h.init();h.tick(6000);assert(h.waiting_ack_);h.handle_ack_(uint8_t(h.inflight_.back()^1));assert(h.waiting_ack_);for(int i=0;i<40;++i)h.tick();assert(h.faulted());assert(!h.commanded_on());h.set_hob_on(true);assert(!h.commanded_on());}
+// Wrong ACK doesn't complete; missing ACKs during start-up are bounded by the 45 s limit, then latched fault.
+{Hob h;h.init();h.tick(6000);assert(h.waiting_ack_);h.handle_ack_(uint8_t(h.inflight_.back()^1));assert(h.waiting_ack_);for(int i=0;i<2100;++i)h.tick();assert(h.faulted());assert(!h.commanded_on());h.set_hob_on(true);assert(!h.commanded_on());}
 // Duplicate announces do not enqueue a configuration train.
 {Hob h;h.init();h.provision_(0x24);auto n=h.tx_.size();for(int i=0;i<30;i++)h.provision_(0x24);assert(h.tx_.size()==n);}
 // No-pan timeout is independent per zone, retains other levels, no restart.
@@ -31,8 +31,8 @@ int main(){
 // Pan return resets timer; changing level does not evade timeout.
 {Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,2);h.status(5,0,5);h.check_pan_timers_();test_millis+=40000;h.status();h.check_pan_timers_();h.status(5,0,5);h.check_pan_timers_();test_millis+=30000;h.status(5,0,5);h.set_zone_level(3,3);h.check_pan_timers_();assert(h.commanded_level(3)==3);test_millis+=30000;h.status(5,0,5);h.check_pan_timers_();assert(h.commanded_level(3)==0);}
 // Unknown and stale do not masquerade as no-pan.
-{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,2);h.pan_[3]=-1;h.check_pan_timers_();test_millis+=12000;h.status_seen_[3]=test_millis;h.check_pan_timers_();assert(h.faulted());}
-{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,2);test_millis+=12001;h.check_safety_();assert(h.faulted());assert(h.commanded_level(3)==0);}
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,2);h.pan_[3]=-1;h.check_pan_timers_();test_millis+=20000;h.status_seen_[3]=test_millis;h.check_pan_timers_();assert(h.faulted());}
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,2);test_millis+=20001;h.check_safety_();assert(h.faulted());assert(h.commanded_level(3)==0);}
 // Auto never sends before decision; detects original panel and remains Dev.
 {Hob h;h.init(MODE_AUTO);h.tick(30000);assert(h.output.empty());assert(h.mode_name()=="Auto");h.panel();assert(h.mode()==MODE_DEV);h.tick(60000);assert(h.mode()==MODE_DEV);assert(h.output.empty());assert(!h.set_mode(MODE_MASTER));}
 // Auto with no panel chooses Master OFF; late panel yields without OFF injection.
@@ -40,7 +40,7 @@ int main(){
 // Listen never transmits.
 {Hob h;h.init(MODE_LISTEN);h.tick(6000);h.set_hob_on(true);h.stop_all();h.tick();assert(h.output.empty());}
 // Explicit reset clears fault but doesn't restore requested heat.
-{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,5);test_millis+=12001;h.check_safety_();h.reset_fault();assert(!h.faulted());assert(!h.ready());assert(!h.commanded_on());assert(h.commanded_level(3)==0);}
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,5);test_millis+=20001;h.check_safety_();h.reset_fault();assert(!h.faulted());assert(!h.ready());assert(!h.commanded_on());assert(h.commanded_level(3)==0);}
 // Compare captured configuration bytes directly against generated firmware frames.
 {Hob h;h.init(MODE_LISTEN);assert(boot_frames.size()==156);unsigned configs=0;
  for (auto &f:boot_frames) {assert(h.xor_of_(f.data(),f.size())==0);
@@ -70,7 +70,7 @@ int main(){
  test_millis+=1001;h.check_safety_();assert(h.faulted());}
 // Missing continuity, stale status, and failed refresh ACK remain fail-closed.
 {Hob h;h.simulate_ready();h.request(0x44,2);assert(h.faulted());}
-{Hob h;h.simulate_ready();test_millis+=12001;h.request(0x24,2);assert(h.faulted());}
+{Hob h;h.simulate_ready();test_millis+=20001;h.request(0x24,2);assert(h.faulted());}
 {Hob h;h.simulate_ready();h.request(0x24,2);for(int i=0;i<100;i++)h.tick();assert(h.faulted());}
 // Stop during refresh cancels configuration and never restores heat.
 {Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(0,1);h.request(0x24,2);
@@ -130,7 +130,7 @@ int main(){
  assert(h.zone_pan(3)==0&&h.zone_pan(4)==-1);
 }
 // R5: replay standby timeout boundary: late status recovers without reset.
-{Hob h;h.simulate_ready();test_millis+=12001;h.check_safety_();
+{Hob h;h.simulate_ready();test_millis+=20001;h.check_safety_();
  assert(!h.faulted()&&!h.ready()&&!h.commanded_on());
  assert(h.status_text().find("standby")!=std::string::npos);
  h.set_hob_on(true);h.set_zone_level(3,1);
@@ -145,7 +145,7 @@ int main(){
  assert(!h.faulted()&&!h.ready());
  for(auto &f:h.tx_)if(f.data.size()==23)assert(f.data[6]==0);}
 // ON with zero levels still requires uninterrupted status, and faults stay latched.
-{Hob h;h.simulate_ready();h.set_hob_on(true);test_millis+=12001;h.check_safety_();
+{Hob h;h.simulate_ready();h.set_hob_on(true);test_millis+=20001;h.check_safety_();
  assert(h.faulted()&&!h.commanded_on());h.status();h.check_safety_();
  assert(h.faulted()&&!h.ready());}
 // Automatic switch-off per level, like the original panel (no 30 min idle limit any more).
@@ -178,5 +178,38 @@ assert(MacsHob::auto_off_ms(2)==6*3600000UL&&MacsHob::auto_off_ms(4)==5*3600000U
 {Hob h;h.set_idle_switch_off(0);h.simulate_ready();h.set_hob_on(true);
  for(int m=0;m<60;++m){test_millis+=60000;h.status();h.check_safety_();}
  assert(h.commanded_on()&&!h.faulted());}
-std::cout<<"37 control scenarios passed\n";
+// --- r5.4: dinner of 25 December 2026 ---
+// One missed 8 s status report while cooking is tolerated with the default limit; two are a fault
+// that names the silent board. No level changes on its own in between.
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(2,7);h.set_zone_level(3,3);
+ for(int i=0;i<16;++i){test_millis+=1000;h.check_safety_();}
+ assert(!h.faulted());assert(h.commanded_level(2)==7&&h.commanded_level(3)==3);
+ h.status();h.check_safety_();assert(!h.faulted());
+ for(int i=0;i<21;++i){test_millis+=1000;h.left(5,5,5,5);h.check_safety_();}
+ assert(h.faulted()&&!h.commanded_on()&&h.commanded_level(2)==0);
+ assert(h.status_text()=="Fault: Generator status lost (right board silent 21 s)");
+ h.status();h.check_safety_();assert(h.faulted());}
+// The idle timer does not survive a manual off: switching on again gives a full 5 min.
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.check_safety_();test_millis+=60000;h.status();h.check_safety_();
+ h.set_hob_on(false);for(int m=0;m<30;++m){test_millis+=60000;h.status();h.check_safety_();}
+ h.set_hob_on(true);h.check_safety_();assert(h.commanded_on());
+ for(int m=0;m<4;++m){test_millis+=60000;h.status();h.check_safety_();}assert(h.commanded_on());
+ test_millis+=60000;h.status();h.check_safety_();assert(!h.commanded_on());}
+// Switching on clears the message about the previous switch-off.
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.check_safety_();for(int m=0;m<5;++m){test_millis+=60000;h.status();h.check_safety_();}
+ assert(!h.commanded_on());h.set_hob_on(true);assert(h.status_text()=="Master, hob on");}
+// A stray byte that looks like a frame start must not swallow the good status frame behind it.
+{Hob h;h.init(MODE_DEV);std::vector<uint8_t> f={0xC9,0x0C,0x64,9,0xB5,3,3,0,5,0,0,0,1};f.push_back(h.xor_of_(f.data(),f.size()));
+ h.input.insert(h.input.end(),{0xC9,0x55});h.input.insert(h.input.end(),f.begin(),f.end());
+ for(int i=0;i<40;++i)h.tick();
+ assert(h.zone_pan(2)==1);assert(h.rx_.empty());}
+// Lost ACKs while starting up (nothing can heat) are retried, and the 45 s start-up limit still ends it.
+{Hob h;h.init();h.tick(6000);for(int i=0;i<100;++i)h.tick();assert(!h.faulted()&&!h.ready());
+ for(int i=0;i<600;++i){h.ack();if(i%100==0)h.status();h.tick();}assert(h.ready()&&!h.commanded_on());}
+{Hob h;h.init();h.tick(6000);for(int i=0;i<2100;++i){h.tick();h.set_hob_on(true);h.set_zone_level(2,5);
+  assert(!h.commanded_on()&&h.commanded_level(2)==0);}assert(h.faulted());}
+// Lost ACKs while cooking remain a fault.
+{Hob h;h.simulate_ready();h.set_hob_on(true);h.set_zone_level(3,5);for(int i=0;i<100;++i)h.tick();
+ assert(h.faulted()&&!h.commanded_on()&&h.commanded_level(3)==0);}
+std::cout<<"43 control scenarios passed\n";
 }

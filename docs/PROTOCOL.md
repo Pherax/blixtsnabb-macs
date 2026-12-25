@@ -103,8 +103,9 @@ destination `00`, source `2C`, length 5, payload `B2 03 09 00 BB`, XOR `E3`.
   checksums can contain `98` and `C9`.
 * Resynchronise on bad length or XOR. Never publish partially decoded state.
 
-The firmware accepts payload lengths 1–64 and drops an incomplete frame after
-500 ms. Both are local limits, not measured protocol maxima. **Implemented.**
+The firmware accepts payload lengths 1–64 and gives up on an incomplete frame after
+100 ms of silence; it then steps over the false start and re-reads the rest, so a
+good frame behind a stray byte is not lost. Both are local limits, not measured protocol maxima. **Implemented.**
 
 ---
 

@@ -47,14 +47,18 @@ status restores it without a manual reset. Loss of status while on is a fault.
 | Status stale while on | Fault, all levels cleared |
 | Generator state other than `03` more than 3 s after on | Fault |
 | Start-up not completed within 45 s | Fault |
-| No ACK after 3 attempts | Fault |
+| No ACK after 3 attempts, once READY | Fault |
+| No ACK after 3 attempts during start-up (nothing can heat) | Same step is retried until the 45 s start-up limit |
 | Hob on with no zone set for `idle_switch_off` (default 5 min) | Hob switched off normally (not a fault); status shows *Switched off: no zone used for 5 min* |
 | A zone unchanged at one level for 6 h (1–2), 5 h (3–4), 4 h (5) or 1.5 h (6–9, P) | Fault *Automatic switch-off*, all levels cleared (same times as the original panel; a level change restarts the zone's timer) |
 | Optional `command_timeout` (default off): no command of any kind for that time | Levels cleared |
 | API supervision enabled and lost for ~15 s | Fault |
 | Shutdown or OTA | Best-effort zero tables and off broadcast (not verified by ACK) |
 
-`communication_timeout` is 12 s (minimum 10 s). The public freshness limit for
+`communication_timeout` is 20 s (minimum 10 s). The boards repeat their status about
+every 8 s, so 20 s survives one missed report but not two; until r5.3 it was 12 s and a
+single missed report stopped the hob. The fault text names the board that went quiet.
+Table ACKs, every 4 s, are supervised separately and still fault in under a second. The public freshness limit for
 displayed values is 60 s. These are different clocks, so a UI must show
 readiness and faults alongside values.
 

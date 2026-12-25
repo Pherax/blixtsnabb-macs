@@ -25,7 +25,7 @@ esphome:
   friendly_name: ${device_name}
   project:
     name: custom.macs_hob
-    version: "r5.3-20261223"
+    version: "r5.4-20261225"
 
 esp32:
   board: ${board}
@@ -93,7 +93,7 @@ macs_hob:
   require_api_connection: false # permits standalone web control; auto switch-off remains
   table_interval: 4s
   pan_absence_timeout: 60s
-  communication_timeout: 12s
+  communication_timeout: 20s
 
 # ---------------------------------------------------------------------------
 # Mode. Not optimistic: it reports what the component actually accepted, so a
@@ -232,12 +232,17 @@ text_sensor:
   - platform: template
     name: "Firmware revision"
     update_interval: 60s
-    lambda: 'return {"macs-r5.3-20261223"};'
+    lambda: 'return {"macs-r5.4-20261225"};'
   - platform: template
     name: "Status"
     icon: mdi:information-outline
     update_interval: 2s
     lambda: 'return {id(hob)->status_text()};'
+  - platform: template
+    name: "Bus health"
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: 'return {id(hob)->bus_health()};'
 
   - platform: template
     name: "Bottom left setting"

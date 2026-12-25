@@ -14,7 +14,7 @@ namespace esphome {
 namespace macs_hob {
 
 static const char *const TAG = "macs_hob";
-static const char *const REVISION = "macs-r5.3-20261223";
+static const char *const REVISION = "macs-r5.4-20261225";
 
 // Board provisioning data, byte-identical across three cold boots 2026-09-18.
 static const BoardConfig BOARDS[NUM_BOARDS] = {
@@ -131,7 +131,6 @@ void MacsHob::setup() {
 void MacsHob::loop() {
   const uint32_t now = millis();
 
-  if (!this->rx_.empty() && now - this->last_rx_byte_ > 500) this->rx_.clear();
   while (this->available()) {
     uint8_t c;
     if (!this->read_byte(&c)) break;
@@ -142,11 +141,15 @@ void MacsHob::loop() {
       this->rx_.erase(this->rx_.begin(), this->rx_.begin() + 256);
   }
 
+  // An unfinished frame followed by silence is noise or a truncated frame. Step over its
+  // first byte and look again: a good frame may sit right behind it.
+  const bool gave_up = now - this->last_rx_byte_ > RX_GAP_MS;
   size_t pos = 0, keep = this->rx_.size();
   while (pos < this->rx_.size()) {
     const uint8_t c = this->rx_[pos];
     if (c == MACS_ACK) {
       if (this->rx_.size() - pos < 3) {
+        if (gave_up) { pos++; continue; }
         keep = std::min(keep, pos);
         break;
       }
@@ -167,6 +170,7 @@ void MacsHob::loop() {
       continue;
     }
     if (this->rx_.size() - pos < 4) {
+      if (gave_up) { this->bad_frames_++; pos++; continue; }
       keep = std::min(keep, pos);
       break;
     }
@@ -177,10 +181,12 @@ void MacsHob::loop() {
     }
     const size_t total = len + 5;
     if (this->rx_.size() - pos < total) {
+      if (gave_up) { this->bad_frames_++; pos++; continue; }
       keep = std::min(keep, pos);
       break;
     }
     if (xor_of_(this->rx_.data() + pos, total) != 0) {
+      this->bad_frames_++;
       pos++;
       continue;
     }
@@ -192,9 +198,6 @@ void MacsHob::loop() {
     this->rx_.clear();
   else if (keep > 0)
     this->rx_.erase(this->rx_.begin(), this->rx_.begin() + keep);
-
-  if (!this->rx_.empty() && now - this->last_rx_byte_ > 500)
-    this->rx_.clear();
 
   // expire the echo record
   while (!this->sent_.empty() && millis() - this->sent_.front().second > ECHO_MS)
@@ -363,7 +366,17 @@ void MacsHob::handle_status_(const uint8_t *p, uint8_t src) {
     latch_fault_("Generator not in operating state");
   }
   if (!observe_counter_(src, (uint16_t(p[7]) << 8) | p[8])) return;
-  status_valid_[src == ADDR_GEN_A ? 0 : 1] = (p[2] == 0 || p[2] == 3);
+  const uint8_t side = src == ADDR_GEN_A ? 0 : 1;
+  status_valid_[side] = (p[2] == 0 || p[2] == 3);
+  if (mode_ == MODE_MASTER && last_status_[side] != 0) {
+    const uint32_t gap = millis() - last_status_[side];
+    if (gap > longest_gap_[side]) longest_gap_[side] = gap;
+    if (gap > STATUS_LATE_MS) {
+      status_late_[side]++;
+      ESP_LOGW(TAG, "Status from board %02X came %u ms after the previous one", src, (unsigned) gap);
+    }
+  }
+  last_status_[side] = millis();
   const uint8_t start = (src == ADDR_GEN_A) ? 0 : 2;
   const uint8_t count = (src == ADDR_GEN_A) ? 2 : 3;
   const uint32_t now = millis();
@@ -662,7 +675,7 @@ void MacsHob::set_hob_on(bool on) {
 
   if (this->mode_ == MODE_MASTER) {
     if (!on) { stop_all(); return; }
-    if (!hob_on_) on_at_ = millis();
+    if (!hob_on_) { on_at_ = millis(); idle_timing_ = false; last_event_.clear(); }
     this->hob_on_ = on;
     // Replace old control requests, but finish pending board configuration.
     for (auto it = this->tx_.begin(); it != this->tx_.end();) {
@@ -757,6 +770,7 @@ void MacsHob::stop_all() {
   // Discard everything pending first: a stop must never sit behind a
   // queued heating command.
   this->hob_on_ = false;
+  this->idle_timing_ = false;  // a later on gets a full idle period
   const size_t dropped = this->tx_.size();
   this->tx_.clear();
   for (uint8_t z = 0; z < NUM_ZONES; z++)
@@ -858,7 +872,7 @@ void MacsHob::check_safety_() {
   bool heat_requested = hob_on_;
   for (uint8_t z=0; z<NUM_ZONES; ++z) heat_requested |= levels_[z] > 0;
   if (ready_latched_ && !status_fresh_() && heat_requested) {
-    latch_fault_("Generator status lost"); return;
+    latch_fault_(status_loss_().c_str()); return;
   }
   if (!ready_latched_ && millis() - startup_at_ > 45000) {
     latch_fault_("Startup timeout; all boards must be configured"); return;
@@ -1164,11 +1178,19 @@ void MacsHob::service_transaction_() {
   if (!waiting_ack_ || millis() - ack_started_ <= 180) return;
   if (attempts_ >= 3) {
     cancel_transaction_();
+    ack_lost_++;
+    // During start-up nothing can heat (not READY, levels locked at zero), so keep trying: the
+    // main loop resends the same step. The 45 s start-up limit still ends it with a fault.
+    if (!ready_latched_ && !hob_on_ && !faulted()) {
+      ESP_LOGW(TAG, "No ACK after 3 attempts during start-up; retrying");
+      return;
+    }
     if (!faulted()) latch_fault_("ACK timeout after 3 attempts");
     return;
   }
   if (millis() - last_rx_byte_ < 12 || millis() - last_tx_ < 30) return;
   ++attempts_;
+  ack_retries_++;
   transmit_(inflight_);
   ack_started_ = millis();
 }
@@ -1193,6 +1215,28 @@ bool MacsHob::status_fresh_() const {
   return true;
 }
 
+// Which generator went quiet, and for how long, so the fault itself says where to look.
+std::string MacsHob::status_loss_() const {
+  static const char *const names[2] = {"left", "right"};
+  std::string s;
+  for (uint8_t side = 0; side < 2; ++side) {
+    const uint32_t gap = millis() - status_seen_[side == 0 ? 0 : 2];
+    const bool silent = gap > comm_timeout_;
+    if (!silent && status_valid_[side]) continue;
+    s += (s.empty() ? "" : ", ") + std::string(names[side]) + " board " +
+         (silent ? "silent " + std::to_string(gap / 1000) + " s" : std::string("in an unexpected state"));
+  }
+  return "Generator status lost" + (s.empty() ? s : " (" + s + ")");
+}
+
+std::string MacsHob::bus_health() const {
+  char b[160];
+  snprintf(b, sizeof(b), "late left %u right %u | longest gap left %u s right %u s | bad frames %u | ACK retries %u lost %u",
+           (unsigned) status_late_[0], (unsigned) status_late_[1], (unsigned) (longest_gap_[0] / 1000),
+           (unsigned) (longest_gap_[1] / 1000), (unsigned) bad_frames_, (unsigned) ack_retries_, (unsigned) ack_lost_);
+  return b;
+}
+
 bool MacsHob::ready() const {
   return mode_ == MODE_MASTER && !transitioning_ && !faulted() && ready_latched_ &&
          all_boards_provisioned() && status_fresh_();
@@ -1209,6 +1253,7 @@ void MacsHob::begin_master_() {
   }
   table_acked_[0]=table_acked_[1]=false;
   status_valid_[0]=status_valid_[1]=false;
+  last_status_[0]=last_status_[1]=0;
   for (uint8_t z=0; z<NUM_ZONES; ++z) {
     levels_[z]=0; pan_timing_[z]=false; unknown_timing_[z]=false;
     status_seen_[z]=0; pan_[z]=-1;

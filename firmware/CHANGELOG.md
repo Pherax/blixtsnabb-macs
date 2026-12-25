@@ -1,5 +1,20 @@
 # Changelog
 
+## r5.4 (25 December 2026)
+
+* **Fewer false "Generator status lost" faults.** The boards report about every 8 s and the limit was 12 s, so one
+  missed report while cooking stopped the whole hob. `communication_timeout` now defaults to `20s`: one missed report
+  is tolerated, two still fault. **Change `communication_timeout: 12s` to `20s` in your own YAML**, it overrides the
+  default. Consequence: if a board really goes quiet, the hob now notices up to 8 s later than before.
+* The fault says which board went quiet, for example *Generator status lost (right board silent 21 s)*.
+* **Fix (since r5.3): hob switching itself off right after being switched on.** The 5-minute idle timer kept running
+  after a manual off, so the next on could be cancelled at once.
+* Lost ACKs during start-up or after *Reset fault* are retried instead of faulting again within a second. Heating is
+  locked in that phase and the 45 s start-up limit still applies. Lost ACKs once READY are still a fault.
+* Fix: a stray byte on the bus could make the receiver throw away the good frame behind it.
+* The *Switched off* message is cleared when the hob is switched on again.
+* New optional sensor *Bus health* (see `induction.yaml`): late reports per board, bad frames and lost ACKs since boot.
+
 ## r5.3 (23 December 2026)
 
 * **Idle switch-off:** a hob that is on with no zone set now switches itself off after 5 minutes, like the original
